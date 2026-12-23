@@ -497,6 +497,13 @@ export class ImportService {
     // Folding a huge log just to prefill the list title is not worth blocking
     // the job; the title appears when the session is first opened instead.
     if (plan.events.length > WARM_EVENT_LIMIT) return false;
+    // DSH 0.3 replaced sessions.prepare(id, { seed, meta }) with
+    // sessions.prepare(sessionData, { mode }); the old call is a TypeError.
+    // This warm-up is optional: after a successful import the client calls
+    // sessions.refreshProjections(sessionId), whose 0.3 projection RPC reads
+    // and projects the stored log directly. Skip rather than construct an
+    // extra write-mode SessionData just for a cache hint.
+    if (typeof this.ctx.get('sessionData')?.open === 'function') return false;
     try {
       const session = sessions.prepare(sessionId, {
         seed: plan.events,

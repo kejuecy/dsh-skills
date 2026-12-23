@@ -202,6 +202,7 @@ npm publish --access public       # 发布到 npm（默认 registry 不可用时
 ## 兼容性
 
 - 在 DSH 0.2.x 上开发与验证（桌面版 0.2.1-rc.2）。
+- DSH 0.3.0-rc.4 兼容性：`connection.requestRejection()` 已被移除，改由 `webServer` 统一鉴权；插件显式声明路由 `auth: 'required'`，旧版宿主仍走原来的 `requestRejection` 分支。0.3 的 `sessions.prepare()` 签名已变，可选的投影预热会被跳过，导入后由客户端的 `sessions.refreshProjections()` 刷新。
 - 包本身零运行时依赖；host 侧使用 Node 内置模块，浏览器侧复用 DSH 平台内置的
   `@deepseek-ai/dsh-client-ui-primitives` 等静态模块。
 

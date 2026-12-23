@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### 修复：DSH 0.3.0-rc.4 下「会话互导」面板一读列表就 HTTP 500
+
+- DSH 0.3 已移除 `connection.requestRejection()`，路由改由 `webServer` 在调用 handler 前统一鉴权。插件的 `/session-import/*` 与 `/session-export/*` 前缀路由现在显式声明 `auth: 'required'`，不再调用已移除的方法；仍有该方法的旧版 DSH 0.2 宿主继续走原来的 Host/Origin/cookie 门禁。
+- DSH 0.3 把 `sessions.prepare(id, { seed, meta })` 改为 `sessions.prepare(sessionData, { mode })`。可选的投影缓存预热在检测到 0.3 的 `sessionData` 服务后跳过（该预热原本只影响侧栏标题出现得多快）；导入后客户端仍调用 `sessions.refreshProjections(sessionId)`。
+- 新增 `test/dsh03-compat.test.mjs`：覆盖 0.3 路由鉴权路径、0.2 旧分支、以及新旧宿主的投影预热分支。
+- 范围说明：这次修的是面板读列表/导入主流程与 0.3 的兼容。依赖 persistence `remove/delete/destroy/drop/locate` 的覆盖写（`writer.removeExistingSession`）在 0.3 上仍可能走「新建一条会话」的降级路径，未包含在本 PR。
+
 ## 0.5.0 — 2026-10-22
 
 ### 新功能：超出上下文窗口的会话，先压缩再导入/导出
