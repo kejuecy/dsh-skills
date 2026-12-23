@@ -10,8 +10,11 @@
  *    — a named HTTP route on the Web GUI's own server. Relative browser fetches
  *    reach it same-origin, and the Desktop `dsh-app://` protocol handler proxies
  *    non-shell paths to the same server.
- *  - `ctx.connection.requestRejection(req)` — the shared Host/Origin fence and
- *    browser-cookie check, so the route is exactly as protected as `/api`.
+ *  - route authentication — on DSH 0.2 plugins had to call
+ *    `ctx.connection.requestRejection(req)` themselves. DSH 0.3 removed that
+ *    method; `webServer` now authenticates a route before calling its handler.
+ *    The registration below therefore declares `auth: 'required'` (the 0.3
+ *    default), and only the old-host branch calls `requestRejection`.
  *  - `ctx.get('sessionPersistence')` — the public session-persistence seam,
  *    resolved lazily so a profile without a backend still loads the plugin and
  *    reports a readable error instead of failing activation.
@@ -94,18 +97,27 @@ export function apply(ctx) {
      */
     const handlerFor = (prefix, dispatch) => async (req, res) => {
       try {
-        // Reuse the shared Host/Origin fence and browser-cookie check.
+        // DSH 0.3: webServer.authorize() + the connection's
+        // "webserver/authorize" listener have already verified the request
+        // before this handler runs. The route declares auth: 'required', so
+        // there is no second gate to call here (requestRejection was removed
+        // in 0.2.2-rc.2 and is undefined in 0.3).
+        //
+        // DSH 0.2 compatibility: when the old method still exists, keep
+        // using the shared Host/Origin fence and browser-cookie check.
         // The Desktop carrier may proxy the request with a rewritten or
         // stripped Origin, so a same-origin caller that presents the
         // plugin's own request header is accepted as well; a cross-site
         // page cannot set that header without a CORS preflight this route
         // never grants.
-        const rejection = webCtx.connection.requestRejection(req);
-        const pluginHeader = req.headers[REQUEST_HEADER] === REQUEST_HEADER_VALUE;
-        if (rejection !== undefined && !pluginHeader) {
-          res.writeHead(rejection, { 'cache-control': 'no-store' });
-          res.end(rejection === 401 ? 'unauthorized' : 'forbidden');
-          return;
+        if (typeof webCtx.connection?.requestRejection === 'function') {
+          const rejection = webCtx.connection.requestRejection(req);
+          const pluginHeader = req.headers[REQUEST_HEADER] === REQUEST_HEADER_VALUE;
+          if (rejection !== undefined && !pluginHeader) {
+            res.writeHead(rejection, { 'cache-control': 'no-store' });
+            res.end(rejection === 401 ? 'unauthorized' : 'forbidden');
+            return;
+          }
         }
         const pathname = new URL(req.url ?? '/', 'http://dsh.internal').pathname;
         if (!pathname.startsWith(`${prefix}/`)) {
@@ -148,6 +160,7 @@ export function apply(ctx) {
         webCtx.webServer.register({
           kind: 'prefix',
           path: ROUTE_PREFIX,
+          auth: 'required',
           handler: handlerFor(ROUTE_PREFIX, (endpoint, payload) => service.handle(endpoint, payload)),
         }),
       'dsh-agent-session-sync: HTTP route',
@@ -157,6 +170,7 @@ export function apply(ctx) {
         webCtx.webServer.register({
           kind: 'prefix',
           path: EXPORT_ROUTE_PREFIX,
+          auth: 'required',
           handler: handlerFor(EXPORT_ROUTE_PREFIX, (endpoint, payload) => exporter.handle(endpoint, payload)),
         }),
       'dsh-agent-session-sync: export HTTP route',
